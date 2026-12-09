@@ -171,10 +171,12 @@ jobs:
 
       - name: Collect service diff
         if: always()
+        env:
+          SERVICE_BASE_REF: ${{ inputs.service_base_ref }}
         run: |
           mkdir -p e2e/artifacts
-          if [[ -n "${{ inputs.service_base_ref }}" ]]; then
-            git -C service diff --no-ext-diff --unified=80 "${{ inputs.service_base_ref }}..HEAD" -- . > e2e/artifacts/service.diff || true
+          if [[ -n "$SERVICE_BASE_REF" ]]; then
+            git -C service diff --no-ext-diff --unified=80 "${SERVICE_BASE_REF}..HEAD" -- . > e2e/artifacts/service.diff || true
           else
             git -C service show --stat --oneline --no-renames HEAD > e2e/artifacts/service.diff || true
           fi
@@ -238,8 +240,10 @@ jobs:
 
       - name: Set workflow result
         id: result
+        env:
+          TEST_EXIT_CODE: ${{ steps.tests.outputs.exit_code }}
         run: |
-          if [[ "${{ steps.tests.outputs.exit_code }}" == "0" ]]; then
+          if [[ "$TEST_EXIT_CODE" == "0" ]]; then
             echo "result=success" >> "$GITHUB_OUTPUT"
           else
             echo "result=failure" >> "$GITHUB_OUTPUT"
