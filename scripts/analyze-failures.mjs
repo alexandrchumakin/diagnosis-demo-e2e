@@ -109,20 +109,33 @@ function parseJunitFailures(xml) {
       continue;
     }
 
-    const failureText = extractTag(body, "failure") || extractTag(body, "error") || "";
+    const failureTag = matchTag(body, "failure") || matchTag(body, "error");
+    const headline = extractAttr(failureTag?.attrs ?? "", "message");
+    const details = unwrapCdata(failureTag?.content ?? "");
     failures.push({
       classname: extractAttr(attrs, "classname"),
       name: extractAttr(attrs, "name"),
-      message: trim(decodeXml(stripTags(failureText)), 1600),
+      message: trim([headline, details.trim()].filter(Boolean).join("\n"), 1600),
     });
   }
 
   return failures;
 }
 
-function extractTag(xml, tagName) {
-  const match = xml.match(new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`));
-  return match?.[1] ?? "";
+function matchTag(xml, tagName) {
+  const match = xml.match(new RegExp(`<${tagName}\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/${tagName}>)`));
+  return match ? { attrs: match[1] ?? "", content: match[2] ?? "" } : null;
+}
+
+// Playwright wraps failure details in CDATA. The text inside CDATA is literal
+// (it routinely contains `>` from code frames and `<launching>`-style logs),
+// so it must be unwrapped as-is instead of being run through a tag stripper.
+function unwrapCdata(value) {
+  const cdataMatches = [...value.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)];
+  if (cdataMatches.length > 0) {
+    return cdataMatches.map((match) => match[1]).join("");
+  }
+  return decodeXml(stripTags(value));
 }
 
 function extractAttr(attrs, name) {
@@ -285,5 +298,6 @@ function trim(value, maxLength) {
 }
 
 function firstLine(value) {
-  return (value || "").split("\n").find(Boolean) || "No failure message";
+  const lines = (value || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return lines.find((line) => line.startsWith("Error:")) || lines[0] || "No failure message";
 }

@@ -29,8 +29,7 @@ const headers = {
   "X-GitHub-Api-Version": "2022-11-28",
 };
 
-const existing = await github(`/repos/${owner}/${repo}/issues/${prNumber}/comments`);
-const previous = existing.find((comment) => comment.body?.includes(marker));
+const previous = await findPreviousComment();
 
 if (previous) {
   await github(`/repos/${owner}/${repo}/issues/comments/${previous.id}`, {
@@ -44,6 +43,21 @@ if (previous) {
     body: JSON.stringify({ body: commentBody }),
   });
   console.log(`Created AI diagnosis comment ${created.id}.`);
+}
+
+async function findPreviousComment() {
+  // The comments endpoint is paginated (30 per page by default), so a busy PR
+  // would otherwise get a duplicate diagnosis comment on every run.
+  for (let page = 1; page <= 20; page += 1) {
+    const comments = await github(
+      `/repos/${owner}/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`,
+    );
+    const match = comments.find((comment) => comment.body?.includes(marker));
+    if (match || comments.length < 100) {
+      return match;
+    }
+  }
+  return undefined;
 }
 
 async function github(path, options = {}) {

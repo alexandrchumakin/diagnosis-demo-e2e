@@ -1,0 +1,32 @@
+name: E2E self-test against service main
+
+# Changes to the reusable workflow, tests, or scripts otherwise get no CI:
+# run-e2e.yml only runs when the service repo calls it (always @main).
+# This runs the PR's own copy of the reusable workflow and tests against the
+# service's main branch, so E2E-side regressions are caught before merge.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  checks: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  self-test:
+    name: Playwright E2E vs service main
+    uses: ./.github/workflows/run-e2e.yml
+    with:
+      service_repository: alexandrchumakin/diagnosis-demo-service
+      service_ref: main
+      tests_repository: ${{ github.repository }}
+      tests_ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      openai_model: ${{ vars.OPENAI_MODEL || 'gpt-5.5' }}
+      comment_on_pr: true
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
